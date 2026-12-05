@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import {
   BASE_ORIGIN,
   BASE_SPOTS,
@@ -53,7 +55,69 @@ const LIGHT: Record<Color, string> = {
   blue: "#bfdbfe",
 };
 
-export default function Board({ tokens, activeColors, movable, myColor, turnColor, names = {}, onTap }: Props) {
+// How long each hop from one square to the next takes.
+export const STEP_MS = 170;
+
+type Tokens = Partial<Record<Color, number[]>>;
+
+/**
+ * The positions we draw lag behind the real ones so pins can hop square by square.
+ * Forward moves advance one square per tick. A pin sent back to base waits until
+ * every forward hop has finished (so the attacker lands first), then jumps home.
+ */
+function useSteppedTokens(target: Tokens) {
+  const [shown, setShown] = useState<Tokens>(target);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+
+  useEffect(() => {
+    const tick = () => {
+      setShown((cur) => {
+        const t = targetRef.current;
+        let forward = false;
+        const next: Tokens = {};
+        for (const c of Object.keys(t) as Color[]) {
+          const want = t[c]!;
+          const have = cur[c];
+          if (!have || have.length !== want.length) {
+            next[c] = [...want];
+            continue;
+          }
+          next[c] = have.map((h, i) => {
+            const w = want[i];
+            if (w > h) {
+              forward = true;
+              return h === -1 ? 0 : h + 1;
+            }
+            return h;
+          });
+        }
+        // No hops left: now apply anything that went backwards (captures, a new game).
+        if (!forward) {
+          for (const c of Object.keys(t) as Color[]) next[c] = [...t[c]!];
+        }
+        const same = JSON.stringify(next) === JSON.stringify(cur);
+        return same ? cur : next;
+      });
+    };
+    const id = setInterval(tick, STEP_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  // Which pins are mid-hop right now.
+  const stepping = new Set<string>();
+  for (const c of Object.keys(target) as Color[]) {
+    target[c]!.forEach((w, i) => {
+      const h = shown[c]?.[i];
+      if (h !== undefined && w > h) stepping.add(`${c}${i}`);
+    });
+  }
+  return { shown, stepping };
+}
+
+export default function Board({ tokens: realTokens, activeColors, movable, myColor, turnColor, names = {}, onTap }: Props) {
+  const { shown: tokens, stepping } = useSteppedTokens(realTokens);
+
   // Work out where each token sits, then spread out tokens sharing a square.
   type Piece = { color: Color; index: number; x: number; y: number; progress: number };
   const pieces: Piece[] = [];
@@ -223,7 +287,7 @@ export default function Board({ tokens, activeColors, movable, myColor, turnColo
         return (
           <g
             key={`${p.color}${p.index}`}
-            className={`token ${canTap ? "movable" : ""}`}
+            className={`token ${canTap ? "movable" : ""} ${stepping.has(`${p.color}${p.index}`) ? "stepping" : ""}`}
             style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.scale})` }}
             onClick={() => onTap(p.color, p.index)}
           >
@@ -232,10 +296,12 @@ export default function Board({ tokens, activeColors, movable, myColor, turnColo
             )}
             {/* shadow on the board */}
             <ellipse cy={0.2} rx={0.2} ry={0.07} fill="rgba(0,0,0,0.35)" />
-            <g className="pin" transform="translate(0 0.2)">
-              <path d={PIN_PATH} fill="url(#pinSilver)" stroke="#475569" strokeWidth={0.04} />
-              <circle cy={-0.58} r={0.24} fill={COLOR_HEX[p.color]} stroke={DARK[p.color]} strokeWidth={0.06} />
-              <ellipse cx={-0.08} cy={-0.67} rx={0.08} ry={0.05} fill="rgba(255,255,255,0.75)" />
+            <g className="hopper">
+              <g className="pin" transform="translate(0 0.2)">
+                <path d={PIN_PATH} fill="url(#pinSilver)" stroke="#475569" strokeWidth={0.04} />
+                <circle cy={-0.58} r={0.24} fill={COLOR_HEX[p.color]} stroke={DARK[p.color]} strokeWidth={0.06} />
+                <ellipse cx={-0.08} cy={-0.67} rx={0.08} ry={0.05} fill="rgba(255,255,255,0.75)" />
+              </g>
             </g>
             <circle cy={-0.25} r={canTap ? 0.65 : 0.5} fill="transparent" />
           </g>

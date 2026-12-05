@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Board from "./Board";
+import Board, { STEP_MS } from "./Board";
 import Dice from "./Dice";
 import ZoomPan from "./ZoomPan";
 import CaptureScene, { type Capture } from "./CaptureScene";
@@ -9,6 +9,7 @@ import { Wow } from "./AnimPreview";
 import { Logo } from "./Login";
 import { COLOR_HEX, movableTokens, type Color } from "@/lib/ludo";
 import type { PublicRoom } from "@/lib/store";
+import { EMOJIS, type Reaction } from "@/lib/reactions";
 
 type Session = { code: string; playerId: string; secret: string };
 
@@ -178,6 +179,8 @@ function RoomView({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const versionRef = useRef(0);
+  const [reactions, setReactions] = useState<Reaction[]>([]);
+  const lastReactKey = useRef("");
 
   const apply = useCallback(
     (r: PublicRoom) => {
@@ -202,6 +205,12 @@ function RoomView({
         }
         const data = await res.json();
         if (!stop && data.room) apply(data.room);
+        const list: Reaction[] = data.reactions ?? [];
+        const key = list.map((r) => r.id).join(",");
+        if (!stop && key !== lastReactKey.current) {
+          lastReactKey.current = key;
+          setReactions(list);
+        }
       } catch {}
     }
     poll();
@@ -264,7 +273,26 @@ function RoomView({
     return <Lobby room={room} meId={me.id} isHost={isHost} busy={busy} error={error} send={send} />;
   }
 
-  return <Play room={room} meId={me.id} isHost={isHost} busy={busy} error={error} send={send} />;
+  const react = (emoji: string, id: string) => {
+    fetch(`/api/rooms/${session.code}/react`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId: session.playerId, secret: session.secret, emoji, id }),
+    }).catch(() => {});
+  };
+
+  return (
+    <Play
+      room={room}
+      meId={me.id}
+      isHost={isHost}
+      busy={busy}
+      error={error}
+      send={send}
+      reactions={reactions}
+      react={react}
+    />
+  );
 }
 
 type ViewProps = {
@@ -368,7 +396,26 @@ function Lobby({ room, meId, isHost, busy, error, send }: ViewProps) {
   );
 }
 
-function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
+// Centre of each colour's base, as a % of the board picture (matches the board's viewBox).
+const BASE_CENTRE: Record<Color, { left: number; top: number }> = {
+  red: { left: ((3 + 0.25) / 15.5) * 100, top: ((3 + 0.55) / 15.8) * 100 },
+  green: { left: ((12 + 0.25) / 15.5) * 100, top: ((3 + 0.55) / 15.8) * 100 },
+  yellow: { left: ((12 + 0.25) / 15.5) * 100, top: ((12 + 0.55) / 15.8) * 100 },
+  blue: { left: ((3 + 0.25) / 15.5) * 100, top: ((12 + 0.55) / 15.8) * 100 },
+};
+
+type Float = { id: string; emoji: string; color: Color; dx: number; size: number };
+
+function Play({
+  room,
+  meId,
+  isHost,
+  busy,
+  error,
+  send,
+  reactions,
+  react,
+}: ViewProps & { reactions: Reaction[]; react: (emoji: string, id: string) => void }) {
   const me = room.players.find((p) => p.id === meId)!;
   const current = room.players[room.turn];
   const myTurn = room.status === "playing" && current?.id === meId;
@@ -413,10 +460,18 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
   const [capture, setCapture] = useState<Capture | null>(null);
   useEffect(() => {
     if (!captureN || captureN === firstCapture.current || !room.lastCapture) return;
-    setCapture(room.lastCapture);
-    if ("vibrate" in navigator) navigator.vibrate?.([60, 40, 120]);
-    const hide = setTimeout(() => setCapture(null), 2500);
-    return () => clearTimeout(hide);
+    // Wait for the attacker to finish hopping onto the square first.
+    const wait = (room.lastRoll?.value ?? 1) * STEP_MS + 150;
+    const cap = room.lastCapture;
+    const show = setTimeout(() => {
+      setCapture(cap);
+      if ("vibrate" in navigator) navigator.vibrate?.([60, 40, 120]);
+    }, wait);
+    const hide = setTimeout(() => setCapture(null), wait + 2500);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(hide);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureN]);
 
@@ -446,6 +501,41 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
   const request = isHost ? room.waiting.find((p) => !dismissed.includes(p.id)) : undefined;
   const tableFull = room.players.length >= 4;
   const [confirmEnd, setConfirmEnd] = useState(false);
+
+  // Emoji reactions floating up from each player's base.
+  const seenReactions = useRef(new Set<string>());
+  const [floats, setFloats] = useState<Float[]>([]);
+  const spawn = useCallback((r: { id: string; emoji: string; color: string }) => {
+    if (seenReactions.current.has(r.id)) return;
+    seenReactions.current.add(r.id);
+    const f: Float = {
+      id: r.id,
+      emoji: r.emoji,
+      color: r.color as Color,
+      dx: Math.round(Math.random() * 70 - 35),
+      size: 0.85 + Math.random() * 0.35,
+    };
+    setFloats((list) => [...list.slice(-40), f]);
+    setTimeout(() => setFloats((list) => list.filter((x) => x.id !== f.id)), 2300);
+  }, []);
+  useEffect(() => {
+    reactions.forEach(spawn);
+  }, [reactions, spawn]);
+  // Small pop-up emoji picker: closes itself a few seconds after the last tap.
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiTick, setEmojiTick] = useState(0);
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const t = setTimeout(() => setEmojiOpen(false), 4000);
+    return () => clearTimeout(t);
+  }, [emojiOpen, emojiTick]);
+  const sendEmoji = (emoji: string) => {
+    if (!myColor) return;
+    setEmojiTick(Date.now());
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    spawn({ id, emoji, color: myColor });
+    react(emoji, id);
+  };
 
   // Friendly hints when someone taps the wrong thing.
   const [hint, setHint] = useState<{ text: React.ReactNode; n: number } | null>(null);
@@ -535,6 +625,23 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
           names={Object.fromEntries(room.players.filter((p) => p.color).map((p) => [p.color, p.name]))}
           onTap={tapPin}
         />
+        <div className="float-layer" aria-hidden>
+          {floats.map((f) => (
+            <span
+              key={f.id}
+              className="float-emoji"
+              style={{
+                left: `${BASE_CENTRE[f.color].left}%`,
+                top: `${BASE_CENTRE[f.color].top}%`,
+                ["--dx" as string]: `${f.dx}px`,
+                ["--s" as string]: f.size,
+                ["--c" as string]: COLOR_HEX[f.color],
+              }}
+            >
+              {f.emoji}
+            </span>
+          ))}
+        </div>
       </div>
 
       {room.status === "finished" ? (
@@ -600,6 +707,30 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
     {wow && <Wow color={wow.color} name={wow.name} />}
 
     {capture && <CaptureScene key={captureN} capture={capture} />}
+
+    {room.status === "playing" && myColor && (
+      <>
+        {emojiOpen && <div className="emoji-dismiss" onClick={() => setEmojiOpen(false)} />}
+        <div className="emoji-dock" style={{ ["--c" as string]: COLOR_HEX[myColor] }}>
+          {emojiOpen && (
+            <div className="emoji-pop">
+              {EMOJIS.map((e) => (
+                <button key={e} className="emoji-btn" aria-label={`Send ${e}`} onClick={() => sendEmoji(e)}>
+                  {e}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            className={`emoji-toggle ${emojiOpen ? "open" : ""}`}
+            aria-label={emojiOpen ? "Close emojis" : "Send an emoji"}
+            onClick={() => setEmojiOpen((o) => !o)}
+          >
+            {emojiOpen ? "✕" : "😊"}
+          </button>
+        </div>
+      </>
+    )}
 
     {hint && (
       <div key={hint.n} className="hint" role="status">

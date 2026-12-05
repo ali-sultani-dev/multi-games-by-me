@@ -1,6 +1,7 @@
 // Game rooms, saved in Redis (or memory when REDIS_URL isn't set). See lib/kv.ts.
 import { randomBytes, randomInt } from "crypto";
-import { kvCreate, kvDel, kvGet, kvHashGetAll, kvHashSet, kvSaveIfVersion } from "./kv";
+import { kvCreate, kvDel, kvGet, kvHashGetAll, kvHashSet, kvListPush, kvListRange, kvSaveIfVersion } from "./kv";
+import { EMOJIS, type Reaction } from "./reactions";
 import {
   BASE,
   COLORS,
@@ -53,6 +54,7 @@ const ROOM_TTL_SEC = 6 * 60 * 60; // rooms disappear after 6 hours of no activit
 
 const roomKey = (code: string) => `ludo:room:${String(code).toUpperCase()}`;
 const seenKey = (code: string) => `ludo:seen:${String(code).toUpperCase()}`;
+const reactKey = (code: string) => `ludo:react:${String(code).toUpperCase()}`;
 type Seen = Record<string, string>;
 
 export class GameError extends Error {
@@ -445,4 +447,31 @@ function applyAction(room: Room, seen: Seen, playerId: unknown, secret: unknown,
   }
 
   touch(room);
+}
+
+/* ---------- Emoji reactions (kept apart from the room so spamming never clashes with moves) ---------- */
+
+export async function addReaction(code: string, playerId: unknown, secret: unknown, emoji: unknown, id: unknown) {
+  const room = await getRoom(code);
+  const p = room.players.find((x) => x.id === playerId && x.secret === secret);
+  if (!p) throw new GameError("You are not in this game.", 403);
+  if (!p.color) throw new GameError("Reactions work once the game has started.");
+  if (!EMOJIS.includes(emoji as (typeof EMOJIS)[number])) throw new GameError("Unknown emoji.");
+  const r: Reaction = {
+    id: String(id ?? "").slice(0, 24) || randomBytes(6).toString("hex"),
+    color: p.color,
+    emoji: emoji as string,
+    t: Date.now(),
+  };
+  await kvListPush(reactKey(code), JSON.stringify(r), 40, 600);
+}
+
+/** Reactions from the last few seconds, oldest first. */
+export async function recentReactions(code: string): Promise<Reaction[]> {
+  const since = Date.now() - 5000;
+  const list = await kvListRange(reactKey(code), 40);
+  return list
+    .map((x) => JSON.parse(x) as Reaction)
+    .filter((r) => r.t > since)
+    .reverse();
 }

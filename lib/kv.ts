@@ -102,3 +102,26 @@ export async function kvHashGetAll(key: string): Promise<Record<string, string>>
   if (!URL) return memHash.get(key) ?? {};
   return (await redis()).hGetAll(key);
 }
+
+/** Push to the front of a list, keep only the newest `keep` items. */
+export async function kvListPush(key: string, value: string, keep: number, ttlSec: number) {
+  if (!URL) {
+    const cur = memGet(key);
+    const list: string[] = cur ? JSON.parse(cur) : [];
+    list.unshift(value);
+    mem.set(key, { value: JSON.stringify(list.slice(0, keep)), expires: Date.now() + ttlSec * 1000 });
+    return;
+  }
+  const c = await redis();
+  await c.lPush(key, value);
+  await c.lTrim(key, 0, keep - 1);
+  await c.expire(key, ttlSec);
+}
+
+export async function kvListRange(key: string, count: number): Promise<string[]> {
+  if (!URL) {
+    const cur = memGet(key);
+    return cur ? (JSON.parse(cur) as string[]).slice(0, count) : [];
+  }
+  return (await redis()).lRange(key, 0, count - 1);
+}
