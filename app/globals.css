@@ -1,0 +1,1196 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #0f172a;
+  background: #ffffff;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.screen {
+  min-height: 100dvh;
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  background: #fff;
+  border-radius: 24px;
+  padding: 24px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.narrow {
+  width: 100%;
+  max-width: 380px;
+}
+
+/* Logo */
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.logo h1 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.5px;
+}
+.logo-dice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  background: #0f172a;
+  border-radius: 10px;
+  transform: rotate(-8deg);
+}
+.logo-dice span {
+  border-radius: 4px;
+}
+
+/* Form bits */
+.label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: -6px;
+}
+.input {
+  width: 100%;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.input:focus {
+  border-color: #6366f1;
+}
+.input.big {
+  font-size: 18px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+.input.code {
+  text-transform: uppercase;
+  letter-spacing: 6px;
+  font-weight: 700;
+  text-align: center;
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.btn {
+  border: none;
+  border-radius: 14px;
+  padding: 14px 18px;
+  font-weight: 700;
+  font-size: 16px;
+  background: #e2e8f0;
+  color: #0f172a;
+  transition: transform 0.08s, opacity 0.15s;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn.primary {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.4);
+}
+.btn.full {
+  width: 100%;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: #6366f1;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 4px;
+}
+
+.muted {
+  color: #64748b;
+  margin: 0;
+}
+.small {
+  font-size: 13px;
+}
+.error {
+  color: #dc2626;
+  font-weight: 600;
+  margin: 0;
+  font-size: 14px;
+}
+.center-text {
+  text-align: center;
+  align-self: center;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+/* Lobby */
+.room-code {
+  font-size: 48px;
+  font-weight: 800;
+  letter-spacing: 10px;
+  text-align: center;
+  background: #f1f5f9;
+  border-radius: 16px;
+  padding: 8px 0 8px 10px;
+}
+.section {
+  font-size: 16px;
+  margin: 8px 0 0;
+}
+.players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.players li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-radius: 14px;
+}
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #6366f1;
+  color: #fff;
+  font-weight: 700;
+}
+.pname {
+  flex: 1;
+  font-weight: 600;
+}
+.pname em {
+  color: #94a3b8;
+  font-style: normal;
+  font-weight: 500;
+}
+.tag {
+  font-size: 12px;
+  background: #fef3c7;
+  color: #92400e;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+/* Game screen */
+.play {
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #0f172a;
+}
+.topbar .muted {
+  color: #64748b;
+}
+.brand {
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.players-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 2px solid transparent;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+.chip.active {
+  background: #fff;
+  color: #0f172a;
+  border-color: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.chip .dot {
+  background: var(--c);
+}
+.dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.offline {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.board-wrap {
+  background: #fff;
+}
+.board {
+  display: block;
+  overflow: visible;
+  width: 100%;
+  height: auto;
+  touch-action: manipulation;
+  user-select: none;
+}
+.token {
+  transition: transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.token.movable {
+  cursor: pointer;
+}
+.token .pulse {
+  animation: pulse 1s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.3;
+  }
+}
+
+/* Controls */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #fff;
+  border-radius: 20px;
+  padding: 14px 16px;
+}
+.status {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.status-text {
+  margin: 0;
+  font-weight: 700;
+  font-size: 17px;
+}
+.status-text.mine {
+  color: #4f46e5;
+}
+
+.dice {
+  --glow: #6366f1;
+  position: relative;
+  width: 84px;
+  height: 92px;
+  border: none;
+  background: none;
+  padding: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.dice:disabled {
+  cursor: default;
+}
+.dice-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 64px;
+  height: 10px;
+  margin-left: -32px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.18);
+}
+.dice-body {
+  display: block;
+  margin-bottom: 6px;
+}
+.dice-face {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff, #e2e8f0);
+  border: 3px solid var(--glow);
+  transition: background 0.3s, border-color 0.3s;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 10px;
+  gap: 2px;
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--glow) 60%, #000);
+}
+.pip {
+  border-radius: 50%;
+  margin: 2px;
+}
+.pip.on {
+  background: #0f172a;
+}
+
+/* Blink darker / normal, like the player's base */
+.dice.blinking .dice-face {
+  animation: diceBlink 1.2s ease-in-out infinite;
+}
+@keyframes diceBlink {
+  0%,
+  100% {
+    box-shadow: 0 6px 0 color-mix(in srgb, var(--glow) 60%, #000), 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 6px 0 color-mix(in srgb, var(--glow) 60%, #000),
+      0 0 0 6px color-mix(in srgb, var(--glow) 40%, transparent), 0 0 22px 4px var(--glow);
+  }
+}
+
+/* Waiting for you to tap */
+.dice.ready .dice-body {
+  animation: bob 1s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+/* Tumble through the air */
+.dice.rolling .dice-body {
+  animation: tumble 0.8s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.dice.rolling .dice-shadow {
+  animation: shadow 0.8s ease-in-out both;
+}
+@keyframes tumble {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  15% {
+    transform: translateY(6px) rotate(-10deg) scale(1.08, 0.9);
+  }
+  40% {
+    transform: translateY(-46px) rotate(250deg) scale(1.08);
+  }
+  65% {
+    transform: translateY(-18px) rotate(520deg) scale(1.02);
+  }
+  85% {
+    transform: translateY(0) rotate(700deg) scale(1);
+  }
+  92% {
+    transform: translateY(-6px) rotate(716deg);
+  }
+  100% {
+    transform: translateY(0) rotate(720deg);
+  }
+}
+@keyframes shadow {
+  40% {
+    transform: scale(0.45);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Squash when it lands */
+.dice.landed .dice-body {
+  animation: land 0.35s ease-out;
+}
+@keyframes land {
+  0% {
+    transform: scale(1.18, 0.82);
+  }
+  55% {
+    transform: scale(0.94, 1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Rolled a 6! */
+.dice-burst {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.dice-burst span {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  background: var(--glow);
+  animation: burst 0.8s ease-out forwards;
+}
+.dice-burst span:nth-child(even) {
+  background: #facc15;
+  width: 7px;
+  height: 7px;
+}
+@keyframes burst {
+  0% {
+    transform: rotate(var(--a)) translateY(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--a)) translateY(-64px) scale(0.3);
+    opacity: 0;
+  }
+}
+.dice-six {
+  position: absolute;
+  top: -18px;
+  right: -14px;
+  background: #facc15;
+  color: #713f12;
+  font-weight: 900;
+  font-size: 15px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+  animation: pop 1.1s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes pop {
+  0% {
+    transform: scale(0) rotate(-20deg);
+  }
+  25% {
+    transform: scale(1.25) rotate(8deg);
+  }
+  40% {
+    transform: scale(1) rotate(0);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.results h2 {
+  margin: 0;
+}
+.results ol {
+  margin: 0;
+  padding-left: 22px;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.8;
+}
+
+/* Top bar icon buttons */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 15px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+/* Slide-up panel for log / rules */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(15, 23, 42, 0.35);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fade 0.2s ease-out;
+}
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 70dvh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 22px 22px 0 0;
+  padding: 16px 18px calc(20px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.2);
+  animation: slideUp 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.sheet-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.sheet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #334155;
+}
+.sheet-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.rules-list {
+  list-style: disc;
+  padding-left: 20px;
+}
+.rules-list li {
+  border: none;
+  padding: 4px 0;
+}
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Full-screen zoomable canvas (game screen) */
+.canvas {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: transparent;
+  z-index: 1;
+}
+.canvas-inner {
+  transform-origin: 0 0;
+}
+.zoom-btns {
+  position: fixed;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+  z-index: 10;
+}
+.zoom-btns button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.zoom-btns button:disabled {
+  opacity: 0.35;
+}
+.zoom-pct {
+  min-width: 44px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #475569;
+}
+.canvas .play {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+/* Soft colour wash at the bottom of the screen for whoever's turn it is */
+.turn-tint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28vh;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.45;
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
+  transition: background-color 0.6s ease;
+}
+
+/* Thin coloured frame around the whole screen for whoever's turn it is */
+.turn-frame {
+  position: fixed;
+  inset: 0;
+  border: 4px solid;
+  /* Strong at the top, fading down the sides, faint at the bottom */
+  border-image: linear-gradient(
+      to bottom,
+      var(--c) 0%,
+      var(--c) 25%,
+      color-mix(in srgb, var(--c) 45%, transparent) 65%,
+      color-mix(in srgb, var(--c) 15%, transparent) 100%
+    )
+    1;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* ---------- Capture cartoon (everyone sees it) ---------- */
+.capture-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  animation: captureLife 2.5s ease both;
+}
+@keyframes captureLife {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.capture-card {
+  --hit: 0.62s;
+  width: min(360px, 90vw);
+  background: #fff;
+  border-radius: 24px;
+  padding: 12px 14px 16px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.3);
+  animation: cardPop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both, cardShake 0.32s var(--hit) linear;
+}
+.capture-card.scene-bat {
+  --hit: 0.66s;
+}
+.capture-card.scene-chomp {
+  --hit: 0.9s;
+}
+@keyframes cardShake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-7px, 3px) rotate(-1.5deg);
+  }
+  40% {
+    transform: translate(6px, -4px) rotate(1.5deg);
+  }
+  60% {
+    transform: translate(-4px, 2px);
+  }
+  80% {
+    transform: translate(3px, -1px);
+  }
+}
+@keyframes cardPop {
+  from {
+    transform: scale(0.6);
+  }
+}
+.capture-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.capture-caption {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.capture-svg .attacker,
+.capture-svg .victim,
+.capture-svg .impact > * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ----- KICK: boot swings in from the right ----- */
+.scene-kick .attacker {
+  animation: runFromRight 0.45s cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+@keyframes runFromRight {
+  from {
+    transform: translateX(110px);
+  }
+}
+/* Two-part leg: hip swings, foot stays level. Origins are the hip and the ankle. */
+.scene-kick .leg,
+.scene-kick .foot {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+.scene-kick .leg {
+  animation: kickLeg 0.42s 0.22s cubic-bezier(0.5, 0, 0.3, 1.3) both;
+}
+.scene-kick .foot {
+  animation: kickFoot 0.42s 0.22s cubic-bezier(0.5, 0, 0.3, 1.3) both;
+}
+@keyframes kickLeg {
+  0% {
+    transform: rotate(78deg);
+  }
+  45% {
+    transform: rotate(118deg);
+  }
+  100% {
+    transform: rotate(-12deg);
+  }
+}
+@keyframes kickFoot {
+  0% {
+    transform: rotate(-78deg);
+  }
+  45% {
+    transform: rotate(-110deg);
+  }
+  100% {
+    transform: rotate(14deg);
+  }
+}
+.scene-kick .victim {
+  animation: launchLeft 1.1s 0.62s cubic-bezier(0.2, 0.6, 0.4, 1) both;
+}
+@keyframes launchLeft {
+  to {
+    transform: translate(-170px, -200px) rotate(-760deg) scale(0.25);
+    opacity: 0;
+  }
+}
+
+/* ----- BAT: wind up and whack the bum ----- */
+.scene-bat .attacker {
+  animation: runFromLeft 0.45s cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+@keyframes runFromLeft {
+  from {
+    transform: translateX(-110px);
+  }
+}
+.scene-bat .bat {
+  transform-box: fill-box;
+  transform-origin: 40% 95%;
+  animation: batSwing 0.32s 0.45s cubic-bezier(0.5, 0, 0.3, 1.3) both;
+}
+@keyframes batSwing {
+  from {
+    transform: rotate(-80deg);
+  }
+  to {
+    transform: rotate(96deg);
+  }
+}
+.scene-bat .victim {
+  animation: launchRight 1.1s 0.66s cubic-bezier(0.2, 0.6, 0.4, 1) both;
+}
+@keyframes launchRight {
+  to {
+    transform: translate(150px, -200px) rotate(760deg) scale(0.25);
+    opacity: 0;
+  }
+}
+
+/* ----- CHOMP: slide up and gobble ----- */
+.scene-chomp .attacker {
+  animation: chompIn 0.7s cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+@keyframes chompIn {
+  from {
+    transform: translateX(-110px);
+  }
+  to {
+    transform: translateX(40px);
+  }
+}
+.scene-chomp .chomp-mouth {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: munch 0.14s ease-in-out 10 alternate both;
+}
+@keyframes munch {
+  to {
+    transform: scaleY(0.1);
+  }
+}
+.scene-chomp .victim {
+  animation: gobbled 0.45s 0.72s ease-in both;
+}
+@keyframes gobbled {
+  to {
+    transform: translate(-50px, -25px) scale(0);
+    opacity: 0;
+  }
+}
+
+/* ----- faces and flailing arms ----- */
+.face-shock {
+  opacity: 0;
+}
+.scene-kick .face-calm,
+.scene-bat .face-calm {
+  animation: hideNow 0.01s 0.6s both;
+}
+.scene-kick .face-shock,
+.scene-bat .face-shock {
+  animation: showNow 0.01s 0.6s both;
+}
+@keyframes hideNow {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes showNow {
+  to {
+    opacity: 1;
+  }
+}
+.arms.flail .arm-l,
+.arms.flail .arm-r {
+  transform-box: fill-box;
+}
+.arms.flail .arm-l {
+  transform-origin: 100% 50%;
+  animation: flailL 0.12s 0.6s infinite alternate both;
+}
+.arms.flail .arm-r {
+  transform-origin: 0% 50%;
+  animation: flailR 0.12s 0.6s infinite alternate both;
+}
+.scene-chomp .arms.flail .arm-l,
+.scene-chomp .arms.flail .arm-r {
+  animation-delay: 0s;
+}
+@keyframes flailL {
+  from {
+    transform: rotate(30deg);
+  }
+  to {
+    transform: rotate(-50deg);
+  }
+}
+@keyframes flailR {
+  from {
+    transform: rotate(-30deg);
+  }
+  to {
+    transform: rotate(50deg);
+  }
+}
+
+/* impact word */
+.capture-svg .impact > * {
+  animation: impact 0.9s 0.62s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.scene-chomp .impact > * {
+  animation-delay: 0.8s;
+}
+@keyframes impact {
+  0% {
+    transform: scale(0) rotate(-20deg);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.3) rotate(8deg);
+    opacity: 1;
+  }
+  50%,
+  100% {
+    transform: scale(1) rotate(-4deg);
+    opacity: 1;
+  }
+}
+
+/* ---------- Big WOW for a 6 ---------- */
+.wow-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.wow {
+  font-size: min(30vw, 180px);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--c);
+  -webkit-text-stroke: 5px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 8px 0 color-mix(in srgb, var(--c) 55%, #000), 0 14px 30px rgba(0, 0, 0, 0.25);
+  animation: wowPop 1.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.wow-sub {
+  margin-top: 10px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--c);
+  padding: 6px 14px;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  animation: wowSub 1.5s ease both;
+}
+@keyframes wowPop {
+  0% {
+    transform: scale(0) rotate(-18deg);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.25) rotate(6deg);
+    opacity: 1;
+  }
+  32% {
+    transform: scale(0.95) rotate(-3deg);
+  }
+  45% {
+    transform: scale(1) rotate(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+@keyframes wowSub {
+  0%,
+  15% {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  30%,
+  80% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+
+/* ----- extra cartoon polish ----- */
+.capture-svg .burst,
+.capture-svg .dust,
+.capture-svg .crumb,
+.capture-svg .dizzy,
+.capture-svg .huh,
+.capture-svg .hop {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.capture-svg .burst {
+  opacity: 0;
+  animation: burstPop 0.5s var(--hit) cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+@keyframes burstPop {
+  0% {
+    transform: scale(0) rotate(-30deg);
+    opacity: 1;
+  }
+  35% {
+    transform: scale(1.25) rotate(10deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 0;
+  }
+}
+.capture-svg .dust {
+  opacity: 0;
+  animation: puff 0.55s ease-out forwards;
+}
+.capture-svg .dust.d0 {
+  animation-delay: 0.12s;
+}
+.capture-svg .dust.d1 {
+  animation-delay: 0.2s;
+}
+.capture-svg .dust.d2 {
+  animation-delay: 0.28s;
+}
+@keyframes puff {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.7) translateY(-6px);
+    opacity: 0;
+  }
+}
+.capture-svg .huh {
+  opacity: 0;
+  animation: huhIn 0.25s 0.28s cubic-bezier(0.3, 1.8, 0.5, 1) forwards, hideNow 0.01s var(--hit) forwards;
+}
+@keyframes huhIn {
+  from {
+    transform: scale(0) translateY(10px);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.capture-svg .dizzy {
+  opacity: 0;
+  animation: showNow 0.01s var(--hit) forwards, spin 0.7s var(--hit) linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.capture-svg .hop {
+  animation: hopUp 0.38s calc(var(--hit) + 0.45s) ease-in-out 2;
+}
+@keyframes hopUp {
+  50% {
+    transform: translateY(-16px) scale(1.04, 0.96);
+  }
+}
+.capture-svg .crumb {
+  opacity: 0;
+  animation: crumb 0.6s var(--hit) ease-out forwards;
+}
+@keyframes crumb {
+  from {
+    transform: rotate(var(--a)) translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: rotate(var(--a)) translateX(42px);
+    opacity: 0;
+  }
+}
