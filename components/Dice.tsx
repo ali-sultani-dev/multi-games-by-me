@@ -19,12 +19,20 @@ type Props = {
   dark?: boolean; // use dark dots (for light colours like yellow)
   blinking?: boolean;
   canRoll: boolean;
+  shakeKey?: number; // changes when the dice should give a "not now" shake
   onRoll: () => void;
 };
 
 type Phase = "idle" | "rolling" | "landed";
 
-export default function Dice({ value, rollKey, color, dark, blinking, canRoll, onRoll }: Props) {
+export default function Dice({ value, rollKey, color, dark, blinking, canRoll, shakeKey = 0, onRoll }: Props) {
+  const [nope, setNope] = useState(false);
+  useEffect(() => {
+    if (!shakeKey) return;
+    setNope(true);
+    const t = setTimeout(() => setNope(false), 450);
+    return () => clearTimeout(t);
+  }, [shakeKey]);
   const [shown, setShown] = useState<number | null>(value);
   const [phase, setPhase] = useState<Phase>("idle");
   const [six, setSix] = useState(false);
@@ -58,10 +66,10 @@ export default function Dice({ value, rollKey, color, dark, blinking, canRoll, o
 
   return (
     <button
-      className={`dice ${phase} ${canRoll && phase === "idle" ? "ready" : ""} ${blinking ? "blinking" : ""} ${dark ? "dark-pips" : ""}`}
+      className={`dice ${phase} ${canRoll && phase === "idle" ? "ready" : ""} ${blinking ? "blinking" : ""} ${dark ? "dark-pips" : ""} ${nope ? "nope" : ""}`}
       style={{ ["--glow" as string]: color }}
       onClick={onRoll}
-      disabled={!canRoll}
+      aria-disabled={!canRoll}
       aria-label={canRoll ? "Roll the dice" : `Dice shows ${shown ?? "nothing"}`}
     >
       <span className="dice-shadow" />

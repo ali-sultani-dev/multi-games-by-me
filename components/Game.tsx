@@ -446,6 +446,65 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
   const request = isHost ? room.waiting.find((p) => !dismissed.includes(p.id)) : undefined;
   const tableFull = room.players.length >= 4;
   const [confirmEnd, setConfirmEnd] = useState(false);
+
+  // Friendly hints when someone taps the wrong thing.
+  const [hint, setHint] = useState<{ text: React.ReactNode; n: number } | null>(null);
+  const [diceShake, setDiceShake] = useState(0);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(null), 2800);
+    return () => clearTimeout(t);
+  }, [hint]);
+  const say = (text: React.ReactNode) => setHint({ text, n: Date.now() });
+  const Name = ({ p }: { p?: { name: string; color: string | null } }) =>
+    p ? <b style={{ color: p.color ? COLOR_HEX[p.color as Color] : undefined }}>{p.name}</b> : <b>someone</b>;
+
+  function tapDice() {
+    if (room.status !== "playing" || busy) return;
+    if (rolling) return say("Hang on, the dice is still rolling…");
+    if (myTurn && room.dice === null) return send({ type: "roll" });
+    setDiceShake(Date.now());
+    if (myTurn) return say(<>You rolled a {room.dice}. Tap one of your hopping pins to move it.</>);
+    if (room.dice !== null)
+      return say(
+        <>
+          <Name p={current} /> is picking a pin to move.
+        </>,
+      );
+    say(
+      <>
+        It&apos;s <Name p={current} />&apos;s turn. Wait for them to roll.
+      </>,
+    );
+  }
+
+  function tapPin(color: Color, index: number) {
+    if (room.status !== "playing" || busy) return;
+    if (color === myColor && myTurn && !rolling && movable.includes(index)) return send({ type: "move", token: index });
+    if (color !== myColor) {
+      const owner = room.players.find((p) => p.color === color);
+      return say(
+        <>
+          That&apos;s <Name p={owner} />&apos;s pin. Yours are the <b style={{ color: COLOR_HEX[myColor!] }}>{myColor}</b> ones.
+        </>,
+      );
+    }
+    if (!myTurn)
+      return say(
+        <>
+          It&apos;s <Name p={current} />&apos;s turn. Hang on!
+        </>,
+      );
+    if (rolling) return say("Wait for the dice to land first.");
+    if (room.dice === null) {
+      setDiceShake(Date.now());
+      return say("Roll the dice first, then tap a pin to move it.");
+    }
+    const pos = room.tokens[myColor!]?.[index] ?? -1;
+    if (pos === -1) return say("You need a 6 to bring a pin out. Try another pin.");
+    if (pos === 56) return say("That pin's already home! Try another pin.");
+    say(<>That pin needs an exact roll to reach home, so it can&apos;t move {room.dice}. Try another pin.</>);
+  }
   // Dice takes the colour of whoever's turn it is (or whoever is mid-roll).
   const diceColor = ((rolling ? rollerColor : current?.color) ?? myColor ?? "red") as Color;
 
@@ -474,7 +533,7 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
           myColor={myColor}
           turnColor={room.status === "playing" ? (current?.color as Color) : null}
           names={Object.fromEntries(room.players.filter((p) => p.color).map((p) => [p.color, p.name]))}
-          onMove={(token) => !busy && send({ type: "move", token })}
+          onTap={tapPin}
         />
       </div>
 
@@ -508,7 +567,8 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
             dark={diceColor === "yellow"}
             blinking={room.status === "playing" && room.dice === null && !rolling}
             canRoll={canRoll && !rolling}
-            onRoll={() => send({ type: "roll" })}
+            shakeKey={diceShake}
+            onRoll={tapDice}
           />
           <div className="status">
             <p className={`status-text ${myTurn ? "mine" : ""}`}>{status}</p>
@@ -538,6 +598,12 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
     {wow && <Wow color={wow.color} name={wow.name} />}
 
     {capture && <CaptureScene key={captureN} capture={capture} />}
+
+    {hint && (
+      <div key={hint.n} className="hint" role="status">
+        {hint.text}
+      </div>
+    )}
 
     {request && (
       <div className="request">

@@ -20,7 +20,7 @@ type Props = {
   myColor: Color | null;
   turnColor: Color | null;
   names?: Partial<Record<Color, string>>;
-  onMove: (token: number) => void;
+  onTap: (color: Color, token: number) => void;
 };
 
 const DARK: Record<Color, string> = {
@@ -53,7 +53,7 @@ const LIGHT: Record<Color, string> = {
   blue: "#bfdbfe",
 };
 
-export default function Board({ tokens, activeColors, movable, myColor, turnColor, names = {}, onMove }: Props) {
+export default function Board({ tokens, activeColors, movable, myColor, turnColor, names = {}, onTap }: Props) {
   // Work out where each token sits, then spread out tokens sharing a square.
   type Piece = { color: Color; index: number; x: number; y: number; progress: number };
   const pieces: Piece[] = [];
@@ -225,7 +225,7 @@ export default function Board({ tokens, activeColors, movable, myColor, turnColo
             key={`${p.color}${p.index}`}
             className={`token ${canTap ? "movable" : ""}`}
             style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.scale})` }}
-            onClick={canTap ? () => onMove(p.index) : undefined}
+            onClick={() => onTap(p.color, p.index)}
           >
             {canTap && (
               <ellipse className="pulse" cy={0.2} rx={0.42} ry={0.42} fill="none" stroke="#0f172a" strokeWidth={0.07} />
@@ -237,7 +237,7 @@ export default function Board({ tokens, activeColors, movable, myColor, turnColo
               <circle cy={-0.58} r={0.24} fill={COLOR_HEX[p.color]} stroke={DARK[p.color]} strokeWidth={0.06} />
               <ellipse cx={-0.08} cy={-0.67} rx={0.08} ry={0.05} fill="rgba(255,255,255,0.75)" />
             </g>
-            {canTap && <circle cy={-0.25} r={0.65} fill="transparent" />}
+            <circle cy={-0.25} r={canTap ? 0.65 : 0.5} fill="transparent" />
           </g>
         );
       })}

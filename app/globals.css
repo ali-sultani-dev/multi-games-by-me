@@ -1266,3 +1266,65 @@ button {
   background: #dc2626;
   color: #fff;
 }
+
+/* "Not now" shake on the dice */
+.dice.nope .dice-face {
+  animation: nope 0.42s ease-in-out;
+}
+@keyframes nope {
+  20% {
+    transform: translateX(-7px) rotate(-6deg);
+  }
+  40% {
+    transform: translateX(6px) rotate(5deg);
+  }
+  60% {
+    transform: translateX(-4px) rotate(-3deg);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+.dice[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* Friendly hint toast */
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  background: #0f172a;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  padding: 10px 16px;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3);
+  pointer-events: none;
+  animation: hintIn 2.8s ease both;
+}
+.hint b {
+  filter: brightness(1.25);
+}
+@keyframes hintIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 12px) scale(0.95);
+  }
+  8%,
+  88% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
