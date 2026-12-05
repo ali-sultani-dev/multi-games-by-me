@@ -3,8 +3,10 @@
 A simple multiplayer Ludo game built with Next.js. Up to 4 people play together, each on their own phone.
 
 - Passcode screen first: **GAMES@LUNCH**. Set `GAME_PASSCODE` in the environment to change it.
-- Everyone enters a name. One person creates a room, and the others join with the 4-letter code or the invite link.
+- Everyone enters a name and sits at one shared table (no room codes). The first person in is the host.
 - The host starts the game. The board syncs to everyone's phone about once a second.
+- Anyone arriving mid-game can ask to join. The host can let them in straight away (they get a free colour), otherwise they're added when the next round starts.
+- If the host goes quiet, someone else can start or end the game, so the table never gets stuck.
 
 ## Run it
 

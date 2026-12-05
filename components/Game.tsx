@@ -12,12 +12,14 @@ import type { PublicRoom } from "@/lib/store";
 
 type Session = { code: string; playerId: string; secret: string };
 
+const TABLE = "TABLE";
 const NAME_KEY = "ludo:name";
 const SESSION_KEY = "ludo:session";
 
 function loadSession(): Session | null {
   try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    return s && s.code === TABLE ? s : null;
   } catch {
     return null;
   }
@@ -34,14 +36,10 @@ export default function Game() {
   const [session, setSession] = useState<Session | null>(null);
   const [room, setRoom] = useState<PublicRoom | null>(null);
   const [ready, setReady] = useState(false);
-  const [prefillCode, setPrefillCode] = useState("");
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const linkCode = (params.get("room") || "").toUpperCase();
-    const saved = loadSession();
-    if (saved && (!linkCode || linkCode === saved.code)) setSession(saved);
-    else if (linkCode) setPrefillCode(linkCode);
+    setSession(loadSession());
+    if (window.location.search) window.history.replaceState(null, "", "/");
     setReady(true);
   }, []);
 
@@ -49,41 +47,58 @@ export default function Game() {
     saveSession(s);
     setSession(s);
     setRoom(r);
-    window.history.replaceState(null, "", `/?room=${s.code}`);
   };
 
   const exit = useCallback(() => {
     saveSession(null);
     setSession(null);
     setRoom(null);
-    window.history.replaceState(null, "", "/");
   }, []);
 
   if (!ready) return <main className="screen center" />;
-  if (!session) return <Home prefillCode={prefillCode} onEnter={enter} />;
+  if (!session) return <Home onEnter={enter} />;
   return <RoomView session={session} room={room} setRoom={setRoom} onExit={exit} />;
 }
 
-/* ---------- Home: name + create / join ---------- */
+/* ---------- Home: your name, then join (or ask to join if a game is on) ---------- */
 
-function Home({ prefillCode, onEnter }: { prefillCode: string; onEnter: (s: Session, r: PublicRoom) => void }) {
+function Home({ onEnter }: { onEnter: (s: Session, r: PublicRoom) => void }) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState(prefillCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [table, setTable] = useState<PublicRoom | null>(null);
 
   useEffect(() => {
     setName(localStorage.getItem(NAME_KEY) || "");
   }, []);
 
-  async function go(join: boolean) {
+  // Keep an eye on the table so we can say if a game is already underway.
+  useEffect(() => {
+    let stop = false;
+    async function peek() {
+      try {
+        const res = await fetch(`/api/rooms/${TABLE}`, { cache: "no-store" });
+        if (res.status === 401) return window.location.reload();
+        const data = await res.json().catch(() => ({}));
+        if (!stop) setTable(res.ok ? data.room : null);
+      } catch {}
+    }
+    peek();
+    const t = setInterval(peek, 2500);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, []);
+
+  async function go() {
     setBusy(true);
     setError("");
     localStorage.setItem(NAME_KEY, name.trim());
     const res = await fetch("/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(join ? { name, code } : { name }),
+      body: JSON.stringify({ name }),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -93,6 +108,9 @@ function Home({ prefillCode, onEnter }: { prefillCode: string; onEnter: (s: Sess
   }
 
   const hasName = name.trim().length > 0;
+  const inProgress = table && table.status !== "lobby";
+  const full = table && table.status === "lobby" && table.players.length >= 4;
+  const names = table?.players.map((p) => p.name) ?? [];
 
   return (
     <main className="screen center">
@@ -105,33 +123,32 @@ function Home({ prefillCode, onEnter }: { prefillCode: string; onEnter: (s: Sess
           value={name}
           maxLength={16}
           onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && hasName && !busy && go()}
         />
 
-        {prefillCode ? (
-          <button className="btn primary full" disabled={busy || !hasName} onClick={() => go(true)}>
-            Join room {prefillCode}
-          </button>
+        {inProgress || full ? (
+          <>
+            <div className="notice">
+              <b>{inProgress ? "A game's already underway" : "The table's full right now"}</b>
+              <span>
+                {names.length > 0 && <>{listNames(names)} {names.length === 1 ? "is" : "are"} playing. </>}
+                Ask to join and the host can let you in. Otherwise you&apos;ll be in from the next round.
+              </span>
+            </div>
+            <button className="btn primary full" disabled={busy || !hasName} onClick={go}>
+              Ask to join
+            </button>
+          </>
         ) : (
           <>
-            <button className="btn primary full" disabled={busy || !hasName} onClick={() => go(false)}>
-              Create a new game
+            {names.length > 0 && (
+              <p className="muted small">
+                {listNames(names)} {names.length === 1 ? "is" : "are"} waiting at the table.
+              </p>
+            )}
+            <button className="btn primary full" disabled={busy || !hasName} onClick={go}>
+              {names.length > 0 ? "Join the game" : "Start a table"}
             </button>
-            <div className="divider">
-              <span>or join a friend</span>
-            </div>
-            <div className="row">
-              <input
-                className="input code"
-                placeholder="CODE"
-                value={code}
-                maxLength={4}
-                autoCapitalize="characters"
-                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
-              />
-              <button className="btn" disabled={busy || !hasName || code.length !== 4} onClick={() => go(true)}>
-                Join
-              </button>
-            </div>
           </>
         )}
         {error && <p className="error">{error}</p>}
@@ -140,7 +157,12 @@ function Home({ prefillCode, onEnter }: { prefillCode: string; onEnter: (s: Sess
   );
 }
 
-/* ---------- Room: lobby + game ---------- */
+function listNames(names: string[]) {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/* ---------- Room: lobby, waiting list, game ---------- */
 
 function RoomView({
   session,
@@ -219,11 +241,15 @@ function RoomView({
   }
 
   const me = room.players.find((p) => p.id === session.playerId);
+  const waitingMe = room.waiting.find((p) => p.id === session.playerId);
+
+  if (waitingMe) return <Waiting room={room} busy={busy} send={send} />;
+
   if (!me) {
     return (
       <main className="screen center">
         <div className="card narrow">
-          <p>You&apos;re no longer in room {room.code}.</p>
+          <p>You&apos;re not at the table any more.</p>
           <button className="btn primary full" onClick={onExit}>
             Back
           </button>
@@ -250,53 +276,52 @@ type ViewProps = {
   send: (a: Record<string, unknown>) => void;
 };
 
+function Waiting({ room, busy, send }: { room: PublicRoom; busy: boolean; send: ViewProps["send"] }) {
+  const host = room.players.find((p) => p.id === room.hostId);
+  const current = room.players[room.turn];
+  return (
+    <main className="screen center">
+      <div className="card narrow">
+        <Logo />
+        <div className="waiting-dots">
+          <span />
+          <span />
+          <span />
+        </div>
+        <h2 className="section center-text">You&apos;ve asked to join</h2>
+        <p className="muted center-text">
+          {room.status === "playing" ? (
+            <>
+              A game&apos;s in progress. {host?.name ?? "The host"} can let you in now, or you&apos;ll be added
+              automatically when the next round starts.
+            </>
+          ) : (
+            <>The table&apos;s full at the moment. You&apos;ll be added as soon as a seat opens up.</>
+          )}
+        </p>
+        {room.status === "playing" && current && (
+          <p className="muted small center-text">
+            Right now it&apos;s <b style={{ color: COLOR_HEX[current.color as Color] }}>{current.name}</b>&apos;s turn.
+          </p>
+        )}
+        <button className="link-btn center-text" disabled={busy} onClick={() => send({ type: "leave" })}>
+          Cancel
+        </button>
+      </div>
+    </main>
+  );
+}
+
 function Lobby({ room, meId, isHost, busy, error, send }: ViewProps) {
-  const [copied, setCopied] = useState<"" | "ok" | "fail">("");
-  const link = typeof window !== "undefined" ? `${window.location.origin}/?room=${room.code}` : "";
-
-  async function copy() {
-    let ok = false;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(link);
-        ok = true;
-      }
-    } catch {}
-    if (!ok) {
-      // Fallback for plain http:// (e.g. phones on the office Wi-Fi).
-      const el = document.createElement("textarea");
-      el.value = link;
-      el.setAttribute("readonly", "");
-      el.style.position = "fixed";
-      el.style.opacity = "0";
-      document.body.appendChild(el);
-      el.select();
-      el.setSelectionRange(0, link.length);
-      try {
-        ok = document.execCommand("copy");
-      } catch {}
-      document.body.removeChild(el);
-    }
-    setCopied(ok ? "ok" : "fail");
-    setTimeout(() => setCopied(""), 2000);
-  }
-
   const host = room.players.find((p) => p.id === room.hostId);
 
   return (
     <main className="screen center">
       <div className="card narrow">
         <Logo />
-        <p className="muted">Room code</p>
-        <div className="room-code">{room.code}</div>
-        <button className="btn full" onClick={copy}>
-          {copied === "ok" ? "Link copied ✓" : copied === "fail" ? "Couldn't copy, select the link below" : "Copy invite link"}
-        </button>
-        <input className="input link-box" value={link} readOnly onFocus={(e) => e.currentTarget.select()} />
-
-        <h2 className="section">Players ({room.players.length}/4)</h2>
+        <h2 className="section">At the table ({room.players.length}/4)</h2>
         <ul className="players">
-          {room.players.map((p, i) => (
+          {room.players.map((p) => (
             <li key={p.id}>
               <span className="avatar">{p.name[0]?.toUpperCase()}</span>
               <span className="pname">
@@ -309,10 +334,14 @@ function Lobby({ room, meId, isHost, busy, error, send }: ViewProps) {
                   remove
                 </button>
               )}
-              {i === 0 && room.players.length < 2 && <span className="muted small">waiting…</span>}
             </li>
           ))}
         </ul>
+        {room.waiting.length > 0 && (
+          <p className="muted small">
+            Waiting for a seat: {listNames(room.waiting.map((p) => p.name))}
+          </p>
+        )}
 
         {isHost ? (
           <button
@@ -320,14 +349,19 @@ function Lobby({ room, meId, isHost, busy, error, send }: ViewProps) {
             disabled={busy || room.players.length < 2}
             onClick={() => send({ type: "start" })}
           >
-            {room.players.length < 2 ? "Waiting for players…" : `Start game (${room.players.length} players)`}
+            {room.players.length < 2 ? "Waiting for someone to join…" : `Start game (${room.players.length} players)`}
           </button>
         ) : (
           <p className="muted center-text">Waiting for {host?.name ?? "the host"} to start…</p>
         )}
+        {!isHost && host && !host.online && (
+          <button className="btn full" disabled={busy || room.players.length < 2} onClick={() => send({ type: "start" })}>
+            {host.name} seems to be away. Start it yourself
+          </button>
+        )}
         {error && <p className="error">{error}</p>}
         <button className="link-btn center-text" onClick={() => send({ type: "leave" })}>
-          Leave room
+          Leave the table
         </button>
       </div>
     </main>
@@ -404,6 +438,14 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
   else status = `${current?.name}'s turn${room.dice !== null ? ` (rolled ${room.dice})` : ""}`;
 
   const currentOffline = current && !current.online && current.id !== meId;
+  const host = room.players.find((p) => p.id === room.hostId);
+  const hostAway = !isHost && (!host || !host.online);
+
+  // Join requests (host only). "Next round" just hides it here; they join when the next game starts.
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const request = isHost ? room.waiting.find((p) => !dismissed.includes(p.id)) : undefined;
+  const tableFull = room.players.length >= 4;
+  const [confirmEnd, setConfirmEnd] = useState(false);
   // Dice takes the colour of whoever's turn it is (or whoever is mid-roll).
   const diceColor = ((rolling ? rollerColor : current?.color) ?? myColor ?? "red") as Color;
 
@@ -415,7 +457,6 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
       <header className="topbar">
         <span className="brand">Lunch Ludo</span>
         <span className="topbar-right">
-          <span className="muted small">Room {room.code}</span>
           <button className="icon-btn" aria-label="Game log" onClick={() => setPanel("log")}>
             📜
           </button>
@@ -450,12 +491,12 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
               );
             })}
           </ol>
-          {isHost ? (
+          {isHost || hostAway ? (
             <button className="btn primary full" onClick={() => send({ type: "restart" })}>
               Play again
             </button>
           ) : (
-            <p className="muted">Waiting for the host to start a new game…</p>
+            <p className="muted">Waiting for {host?.name ?? "the host"} to start a new game…</p>
           )}
         </div>
       ) : (
@@ -491,15 +532,32 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
     </ZoomPan>
 
     {room.status === "playing" && (
-      <>
-        <div className="turn-tint" style={{ backgroundColor: COLOR_HEX[diceColor] }} />
-        <div className="turn-frame" style={{ ["--c" as string]: COLOR_HEX[diceColor] }} />
-      </>
+      <div className="turn-tint" style={{ backgroundColor: COLOR_HEX[diceColor] }} />
     )}
 
     {wow && <Wow color={wow.color} name={wow.name} />}
 
     {capture && <CaptureScene key={captureN} capture={capture} />}
+
+    {request && (
+      <div className="request">
+        <span className="avatar">{request.name[0]?.toUpperCase()}</span>
+        <div className="request-text">
+          <b>{request.name}</b> would like to join.
+          {tableFull && <span className="muted small"> The table&apos;s full, so they&apos;ll be in next round.</span>}
+        </div>
+        <div className="request-btns">
+          {!tableFull && (
+            <button className="btn primary" disabled={busy} onClick={() => send({ type: "admit", target: request.id })}>
+              Let them in
+            </button>
+          )}
+          <button className="btn" onClick={() => setDismissed((d) => [...d, request.id])}>
+            {tableFull ? "OK" : "Next round"}
+          </button>
+        </div>
+      </div>
+    )}
 
     {panel && (
       <div className="sheet-backdrop" onClick={() => setPanel(null)}>
@@ -525,6 +583,19 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
               <li>You need the exact number to reach the centre. First to get all 4 pins home wins.</li>
               <li>Pinch or use the + and − buttons to zoom. Drag to move around.</li>
             </ul>
+          )}
+          {panel === "rules" && (isHost || hostAway) && room.status === "playing" && (
+            <button
+              className={`btn full end-btn ${confirmEnd ? "danger" : ""}`}
+              onClick={() => {
+                if (!confirmEnd) return setConfirmEnd(true);
+                setConfirmEnd(false);
+                setPanel(null);
+                send({ type: "end" });
+              }}
+            >
+              {confirmEnd ? "Tap again to end the game for everyone" : "End this game"}
+            </button>
           )}
         </div>
       </div>

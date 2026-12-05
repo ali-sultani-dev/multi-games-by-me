@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from "crypto";
 import { kvCreate, kvDel, kvGet, kvHashGetAll, kvHashSet, kvSaveIfVersion } from "./kv";
 import {
   BASE,
+  COLORS,
   COLORS_FOR_COUNT,
   FINISH,
   LAST_TRACK,
@@ -34,17 +35,21 @@ export type Room = {
   lastMove: { color: Color; token: number; n: number } | null;
   // Last capture, so every phone can play the "sent home" animation.
   lastCapture: { n: number; by: Color; victim: Color; byName: string; victimName: string; style: number } | null;
+  // People who arrived while a game was on. The host can let them in, or they join next round.
+  waiting: Player[];
   log: string[];
   version: number;
   updatedAt: number;
 };
 
 export type PublicPlayer = Omit<Player, "secret"> & { online: boolean };
-export type PublicRoom = Omit<Room, "players"> & { players: PublicPlayer[] };
+export type PublicRoom = Omit<Room, "players" | "waiting"> & { players: PublicPlayer[]; waiting: PublicPlayer[] };
+
+// Everyone plays at one shared table, so there's only ever one room.
+export const TABLE = "TABLE";
 
 const MAX_PLAYERS = 4;
 const ROOM_TTL_SEC = 6 * 60 * 60; // rooms disappear after 6 hours of no activity
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 const roomKey = (code: string) => `ludo:room:${String(code).toUpperCase()}`;
 const seenKey = (code: string) => `ludo:seen:${String(code).toUpperCase()}`;
@@ -84,19 +89,17 @@ function lastSeenOf(p: Player, seen: Seen) {
 export async function toPublic(room: Room): Promise<PublicRoom> {
   const seen = await kvHashGetAll(seenKey(room.code));
   const now = Date.now();
-  return {
-    ...room,
-    players: room.players.map(({ secret: _s, ...p }) => ({
-      ...p,
-      online: now - lastSeenOf(p as Player, seen) < 12000,
-    })),
-  };
+  const pub = (list: Player[]) =>
+    list.map(({ secret: _s, ...p }) => ({ ...p, online: now - lastSeenOf(p as Player, seen) < 12000 }));
+  return { ...room, players: pub(room.players), waiting: pub(room.waiting ?? []) };
 }
 
 export async function getRoom(code: string): Promise<Room> {
   const raw = await kvGet(roomKey(code));
   if (!raw) throw new GameError("Room not found. Check the code.", 404);
-  return JSON.parse(raw) as Room;
+  const room = JSON.parse(raw) as Room;
+  room.waiting ??= [];
+  return room;
 }
 
 /** Called on every poll, so it's kept separate from the room to avoid write clashes. */
@@ -125,14 +128,25 @@ async function update<T>(code: string, change: (room: Room, seen: Seen) => T | "
   throw new GameError("The game is busy, try again.", 409);
 }
 
-export async function createRoom(name: unknown) {
-  const player = newPlayer(cleanName(name));
-  for (let i = 0; i < 20; i++) {
-    const code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
-    const room = newRoom(code, player);
-    if (await kvCreate(roomKey(code), JSON.stringify(room), ROOM_TTL_SEC)) return { room, player };
+/**
+ * Join the shared table. Sets it up if nobody's there yet (first person is host).
+ * If a game is already on, or the table is full, you're added to the waiting list.
+ */
+export async function joinTable(name: unknown) {
+  const clean = cleanName(name);
+  for (let i = 0; i < 4; i++) {
+    const player = newPlayer(clean);
+    const fresh = newRoom(TABLE, player);
+    if (await kvCreate(roomKey(TABLE), JSON.stringify(fresh), ROOM_TTL_SEC)) return { room: fresh, player };
+    try {
+      const { room, result } = await update(TABLE, (room) => addPlayer(room, clean));
+      return { room, player: result as Player };
+    } catch (err) {
+      // The table was cleared between the two steps; go round and set it up again.
+      if (!(err instanceof GameError && err.status === 404)) throw err;
+    }
   }
-  throw new GameError("Couldn't make a room, try again.", 500);
+  throw new GameError("Couldn't join right now, try again.", 500);
 }
 
 function newRoom(code: string, player: Player): Room {
@@ -149,32 +163,40 @@ function newRoom(code: string, player: Player): Room {
     lastRoll: null,
     lastMove: null,
     lastCapture: null,
-    log: [`${player.name} created the room`],
+    waiting: [],
+    log: [`${player.name} opened the table`],
     version: 1,
     updatedAt: Date.now(),
   };
 }
 
-export async function joinRoom(code: string, name: unknown) {
-  const clean = cleanName(name);
-  const { room, result } = await update(code, (room) => addPlayer(room, clean));
-  return { room, player: result as Player };
-}
-
 function addPlayer(room: Room, clean: string): Player {
-  if (room.status !== "lobby") throw new GameError("This game has already started.");
-  if (room.players.length >= MAX_PLAYERS) throw new GameError("This room is full (4 players max).");
-  if (room.players.some((p) => p.name.toLowerCase() === clean.toLowerCase()))
-    throw new GameError("Someone in this room already has that name.");
+  const taken = [...room.players, ...room.waiting].some((p) => p.name.toLowerCase() === clean.toLowerCase());
+  if (taken) throw new GameError("Someone here is already using that name. Try adding an initial.");
   const player = newPlayer(clean);
-  room.players.push(player);
-  log(room, `${player.name} joined`);
+  if (room.status === "lobby" && room.players.length < MAX_PLAYERS) {
+    room.players.push(player);
+    if (!room.players.some((p) => p.id === room.hostId)) room.hostId = player.id;
+    log(room, `${player.name} joined`);
+  } else {
+    room.waiting.push(player);
+    log(room, `${player.name} would like to join`);
+  }
   touch(room);
   return player;
 }
 
+/** Move people from the waiting list onto the table, up to 4 players. */
+function seatWaiting(room: Room) {
+  while (room.waiting.length && room.players.length < MAX_PLAYERS) {
+    const p = room.waiting.shift()!;
+    room.players.push(p);
+    log(room, `${p.name} joined`);
+  }
+}
+
 function auth(room: Room, playerId: unknown, secret: unknown): Player {
-  const p = room.players.find((x) => x.id === playerId && x.secret === secret);
+  const p = [...room.players, ...room.waiting].find((x) => x.id === playerId && x.secret === secret);
   if (!p) throw new GameError("You are not in this room.", 403);
   p.lastSeen = Date.now();
   return p;
@@ -218,6 +240,8 @@ export type Action =
   | { type: "restart" }
   | { type: "skip" }
   | { type: "kick"; target: string }
+  | { type: "admit"; target: string }
+  | { type: "end" }
   | { type: "leave" };
 
 export async function act(code: string, playerId: unknown, secret: unknown, action: Action): Promise<Room> {
@@ -227,6 +251,17 @@ export async function act(code: string, playerId: unknown, secret: unknown, acti
 
 function applyAction(room: Room, seen: Seen, playerId: unknown, secret: unknown, action: Action): "deleted" | void {
   const me = auth(room, playerId, secret);
+  const isWaiting = room.waiting.some((p) => p.id === me.id);
+  if (isWaiting && action.type !== "leave") throw new GameError("Hang tight, the host hasn't let you in yet.");
+
+  // If the host has gone quiet for 30s, the next person to act takes over as host.
+  const host = room.players.find((p) => p.id === room.hostId);
+  if (!isWaiting && (!host || Date.now() - lastSeenOf(host, seen) > 30000) && me.id !== room.hostId) {
+    if (action.type === "start" || action.type === "end" || action.type === "restart" || action.type === "admit") {
+      room.hostId = me.id;
+      log(room, `${me.name} is now the host`);
+    }
+  }
   const isHost = me.id === room.hostId;
 
   switch (action.type) {
@@ -246,7 +281,38 @@ function applyAction(room: Room, seen: Seen, playerId: unknown, secret: unknown,
       room.tokens = {};
       room.dice = null;
       room.ranking = [];
+      seatWaiting(room);
       log(room, "Back to the lobby for a new game");
+      break;
+    }
+
+    case "end": {
+      if (!isHost) throw new GameError("Only the host can end the game.");
+      if (room.status === "lobby") throw new GameError("There's no game running.");
+      room.status = "lobby";
+      room.players.forEach((p) => (p.color = null));
+      room.tokens = {};
+      room.dice = null;
+      room.ranking = [];
+      seatWaiting(room);
+      log(room, `${me.name} ended the game`);
+      break;
+    }
+
+    case "admit": {
+      if (!isHost) throw new GameError("Only the host can let people in.");
+      const p = room.waiting.find((x) => x.id === action.target);
+      if (!p) throw new GameError("They're not waiting any more.");
+      if (room.players.length >= MAX_PLAYERS) throw new GameError("The table is full (4 players max).");
+      if (room.status === "playing") {
+        const free = COLORS.find((c) => !room.players.some((x) => x.color === c));
+        if (!free) throw new GameError("There's no free colour left.");
+        p.color = free;
+        room.tokens[free] = [BASE, BASE, BASE, BASE];
+      }
+      room.waiting = room.waiting.filter((x) => x.id !== p.id);
+      room.players.push(p);
+      log(room, `${p.name} joined the game`);
       break;
     }
 
@@ -261,11 +327,17 @@ function applyAction(room: Room, seen: Seen, playerId: unknown, secret: unknown,
     }
 
     case "leave": {
+      if (isWaiting) {
+        room.waiting = room.waiting.filter((p) => p.id !== me.id);
+        log(room, `${me.name} stopped waiting`);
+        break;
+      }
       if (room.status !== "lobby") throw new GameError("You can't leave in the middle of a game.");
       room.players = room.players.filter((p) => p.id !== me.id);
       log(room, `${me.name} left`);
+      seatWaiting(room);
       if (room.players.length === 0) return "deleted";
-      if (isHost) room.hostId = room.players[0].id;
+      if (isHost || !room.players.some((p) => p.id === room.hostId)) room.hostId = room.players[0].id;
       break;
     }
 
