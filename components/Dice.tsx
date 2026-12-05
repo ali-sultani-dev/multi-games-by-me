@@ -20,12 +20,13 @@ type Props = {
   blinking?: boolean;
   canRoll: boolean;
   shakeKey?: number; // changes when the dice should give a "not now" shake
+  inactive?: boolean; // greyed out: it's someone else's turn
   onRoll: () => void;
 };
 
 type Phase = "idle" | "rolling" | "landed";
 
-export default function Dice({ value, rollKey, color, dark, blinking, canRoll, shakeKey = 0, onRoll }: Props) {
+export default function Dice({ value, rollKey, color, dark, blinking, canRoll, shakeKey = 0, inactive = false, onRoll }: Props) {
   const [nope, setNope] = useState(false);
   useEffect(() => {
     if (!shakeKey) return;
@@ -66,7 +67,7 @@ export default function Dice({ value, rollKey, color, dark, blinking, canRoll, s
 
   return (
     <button
-      className={`dice ${phase} ${canRoll && phase === "idle" ? "ready" : ""} ${blinking ? "blinking" : ""} ${dark ? "dark-pips" : ""} ${nope ? "nope" : ""}`}
+      className={`dice ${phase} ${canRoll && phase === "idle" ? "ready" : ""} ${blinking ? "blinking" : ""} ${dark ? "dark-pips" : ""} ${nope ? "nope" : ""} ${inactive ? "inactive" : ""}`}
       style={{ ["--glow" as string]: color }}
       onClick={onRoll}
       aria-disabled={!canRoll}

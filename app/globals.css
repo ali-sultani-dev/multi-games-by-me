@@ -722,7 +722,12 @@ button {
   opacity: 0.45;
   -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
   mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
-  transition: background-color 0.6s ease;
+  animation: tintIn 0.5s ease both;
+}
+@keyframes tintIn {
+  from {
+    opacity: 0;
+  }
 }
 
 
@@ -1327,4 +1332,17 @@ button {
     opacity: 0;
     transform: translate(-50%, 6px);
   }
+}
+
+/* Someone else's turn: dice is greyed out for you */
+.dice.inactive .dice-body {
+  filter: grayscale(1);
+  opacity: 0.45;
+  transition: filter 0.3s, opacity 0.3s;
+}
+.dice.inactive .dice-face {
+  animation: none;
+}
+.dice.nope.inactive .dice-face {
+  animation: nope 0.42s ease-in-out;
 }

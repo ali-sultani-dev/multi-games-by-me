@@ -566,6 +566,7 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
             color={COLOR_HEX[diceColor]}
             dark={diceColor === "yellow"}
             blinking={room.status === "playing" && room.dice === null && !rolling}
+            inactive={room.status === "playing" && !myTurn && !rolling}
             canRoll={canRoll && !rolling}
             shakeKey={diceShake}
             onRoll={tapDice}
@@ -592,7 +593,8 @@ function Play({ room, meId, isHost, busy, error, send }: ViewProps) {
     </ZoomPan>
 
     {room.status === "playing" && (
-      <div className="turn-tint" style={{ backgroundColor: COLOR_HEX[diceColor] }} />
+      // A fresh element per colour, so the old colour can never linger on screen.
+      <div key={diceColor} className="turn-tint" style={{ backgroundColor: COLOR_HEX[diceColor] }} />
     )}
 
     {wow && <Wow color={wow.color} name={wow.name} />}
