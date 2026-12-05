@@ -7,8 +7,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
     requireAuth(req);
     const { code } = await params;
     const { playerId, secret, action } = await req.json();
-    const room = act(code, playerId, secret, action);
-    return NextResponse.json({ room: toPublic(room) });
+    const room = await act(code, playerId, secret, action);
+    return NextResponse.json({ room: await toPublic(room) });
   } catch (err) {
     return fail(err);
   }

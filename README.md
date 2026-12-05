@@ -19,12 +19,21 @@ npm start
 Open http://localhost:3000 on your computer. Phones on the **same Wi-Fi** can open `http://<your-computer's-IP>:3000`.
 On a Mac, you can find the IP in System Settings → Wi-Fi → Details.
 
+## Where games are saved
+
+Rooms are saved in **Redis** when `REDIS_URL` is set (Vercel adds this when you connect a Redis database to the project).
+Without `REDIS_URL` the game keeps rooms in memory, which is fine for local testing, but they disappear on restart.
+
+For local dev with the real database, pull the env vars from Vercel:
+
+```bash
+vercel env pull .env.local
+```
+
 ## Hosting it online
 
-Game rooms live in the server's memory, so the game needs **one always-on Node server**:
-Railway, Render, Fly.io, a VPS, or a spare Mac all work (`npm run build && npm start`).
-Serverless hosting like Vercel won't work, because each request can land on a different instance and rooms will disappear.
-Rooms are cleared when the server restarts and after 6 hours of no activity.
+Works on Vercel once a Redis database is connected (see above). Any always-on Node host works too.
+Rooms delete themselves after 6 hours of no activity.
 
 ## Rules used
 

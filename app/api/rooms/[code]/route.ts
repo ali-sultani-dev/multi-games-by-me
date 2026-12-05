@@ -8,9 +8,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
   try {
     requireAuth(req);
     const { code } = await params;
-    const room = getRoom(code);
-    seen(room, req.nextUrl.searchParams.get("pid"));
-    return NextResponse.json({ room: toPublic(room) });
+    await seen(code, req.nextUrl.searchParams.get("pid"));
+    const room = await getRoom(code);
+    return NextResponse.json({ room: await toPublic(room) });
   } catch (err) {
     return fail(err);
   }

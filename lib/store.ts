@@ -1,6 +1,6 @@
-// In-memory game rooms. Rooms live as long as the server process runs,
-// so run this on one Node server (npm start), not on serverless hosting.
+// Game rooms, saved in Redis (or memory when REDIS_URL isn't set). See lib/kv.ts.
 import { randomBytes, randomInt } from "crypto";
+import { kvCreate, kvDel, kvGet, kvHashGetAll, kvHashSet, kvSaveIfVersion } from "./kv";
 import {
   BASE,
   COLORS_FOR_COUNT,
@@ -43,21 +43,17 @@ export type PublicPlayer = Omit<Player, "secret"> & { online: boolean };
 export type PublicRoom = Omit<Room, "players"> & { players: PublicPlayer[] };
 
 const MAX_PLAYERS = 4;
-const ROOM_TTL = 6 * 60 * 60 * 1000;
+const ROOM_TTL_SEC = 6 * 60 * 60; // rooms disappear after 6 hours of no activity
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
-const g = globalThis as unknown as { __ludoRooms?: Map<string, Room> };
-const rooms: Map<string, Room> = (g.__ludoRooms ??= new Map());
+const roomKey = (code: string) => `ludo:room:${String(code).toUpperCase()}`;
+const seenKey = (code: string) => `ludo:seen:${String(code).toUpperCase()}`;
+type Seen = Record<string, string>;
 
 export class GameError extends Error {
   constructor(message: string, public status = 400) {
     super(message);
   }
-}
-
-function cleanup() {
-  const now = Date.now();
-  for (const [code, room] of rooms) if (now - room.updatedAt > ROOM_TTL) rooms.delete(code);
 }
 
 function touch(room: Room) {
@@ -80,34 +76,67 @@ function newPlayer(name: string): Player {
   return { id: randomBytes(8).toString("hex"), secret: randomBytes(16).toString("hex"), name, color: null, lastSeen: Date.now() };
 }
 
-export function toPublic(room: Room): PublicRoom {
+function lastSeenOf(p: Player, seen: Seen) {
+  return Math.max(p.lastSeen, Number(seen[p.id] ?? 0));
+}
+
+/** Room as sent to phones: no secrets, plus who is online. */
+export async function toPublic(room: Room): Promise<PublicRoom> {
+  const seen = await kvHashGetAll(seenKey(room.code));
   const now = Date.now();
   return {
     ...room,
-    players: room.players.map(({ secret: _s, ...p }) => ({ ...p, online: now - p.lastSeen < 12000 })),
+    players: room.players.map(({ secret: _s, ...p }) => ({
+      ...p,
+      online: now - lastSeenOf(p as Player, seen) < 12000,
+    })),
   };
 }
 
-export function getRoom(code: string): Room {
-  cleanup();
-  const room = rooms.get(String(code).toUpperCase());
-  if (!room) throw new GameError("Room not found. Check the code.", 404);
-  return room;
+export async function getRoom(code: string): Promise<Room> {
+  const raw = await kvGet(roomKey(code));
+  if (!raw) throw new GameError("Room not found. Check the code.", 404);
+  return JSON.parse(raw) as Room;
 }
 
-export function seen(room: Room, playerId: string | null) {
-  const p = room.players.find((x) => x.id === playerId);
-  if (p) p.lastSeen = Date.now();
+/** Called on every poll, so it's kept separate from the room to avoid write clashes. */
+export async function seen(code: string, playerId: string | null) {
+  if (!playerId) return;
+  await kvHashSet(seenKey(code), playerId, String(Date.now()), ROOM_TTL_SEC);
 }
 
-export function createRoom(name: unknown) {
-  cleanup();
+/** Load, change and save a room. Retries if another phone saved at the same moment. */
+async function update<T>(code: string, change: (room: Room, seen: Seen) => T | "deleted"): Promise<{ room: Room; result: T | "deleted" }> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const room = await getRoom(code);
+    const before = room.version;
+    const seen = await kvHashGetAll(seenKey(code));
+    const result = change(room, seen);
+    if (result === "deleted") {
+      await kvDel(roomKey(code));
+      await kvDel(seenKey(code));
+      return { room, result };
+    }
+    const saved = await kvSaveIfVersion(roomKey(code), JSON.stringify(room), before, ROOM_TTL_SEC);
+    if (saved === 1) return { room, result };
+    if (saved === -1) throw new GameError("Room not found. Check the code.", 404);
+    await new Promise((r) => setTimeout(r, 20 + Math.random() * 60));
+  }
+  throw new GameError("The game is busy, try again.", 409);
+}
+
+export async function createRoom(name: unknown) {
   const player = newPlayer(cleanName(name));
-  let code = "";
-  do {
-    code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
-  } while (rooms.has(code));
-  const room: Room = {
+  for (let i = 0; i < 20; i++) {
+    const code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
+    const room = newRoom(code, player);
+    if (await kvCreate(roomKey(code), JSON.stringify(room), ROOM_TTL_SEC)) return { room, player };
+  }
+  throw new GameError("Couldn't make a room, try again.", 500);
+}
+
+function newRoom(code: string, player: Player): Room {
+  return {
     code,
     hostId: player.id,
     status: "lobby",
@@ -124,13 +153,15 @@ export function createRoom(name: unknown) {
     version: 1,
     updatedAt: Date.now(),
   };
-  rooms.set(code, room);
-  return { room, player };
 }
 
-export function joinRoom(code: string, name: unknown) {
-  const room = getRoom(code);
+export async function joinRoom(code: string, name: unknown) {
   const clean = cleanName(name);
+  const { room, result } = await update(code, (room) => addPlayer(room, clean));
+  return { room, player: result as Player };
+}
+
+function addPlayer(room: Room, clean: string): Player {
   if (room.status !== "lobby") throw new GameError("This game has already started.");
   if (room.players.length >= MAX_PLAYERS) throw new GameError("This room is full (4 players max).");
   if (room.players.some((p) => p.name.toLowerCase() === clean.toLowerCase()))
@@ -139,7 +170,7 @@ export function joinRoom(code: string, name: unknown) {
   room.players.push(player);
   log(room, `${player.name} joined`);
   touch(room);
-  return { room, player };
+  return player;
 }
 
 function auth(room: Room, playerId: unknown, secret: unknown): Player {
@@ -189,8 +220,12 @@ export type Action =
   | { type: "kick"; target: string }
   | { type: "leave" };
 
-export function act(code: string, playerId: unknown, secret: unknown, action: Action): Room {
-  const room = getRoom(code);
+export async function act(code: string, playerId: unknown, secret: unknown, action: Action): Promise<Room> {
+  const { room } = await update(code, (room, seen) => applyAction(room, seen, playerId, secret, action));
+  return room;
+}
+
+function applyAction(room: Room, seen: Seen, playerId: unknown, secret: unknown, action: Action): "deleted" | void {
   const me = auth(room, playerId, secret);
   const isHost = me.id === room.hostId;
 
@@ -229,10 +264,7 @@ export function act(code: string, playerId: unknown, secret: unknown, action: Ac
       if (room.status !== "lobby") throw new GameError("You can't leave in the middle of a game.");
       room.players = room.players.filter((p) => p.id !== me.id);
       log(room, `${me.name} left`);
-      if (room.players.length === 0) {
-        rooms.delete(room.code);
-        return room;
-      }
+      if (room.players.length === 0) return "deleted";
       if (isHost) room.hostId = room.players[0].id;
       break;
     }
@@ -240,7 +272,7 @@ export function act(code: string, playerId: unknown, secret: unknown, action: Ac
     case "skip": {
       if (room.status !== "playing") throw new GameError("The game isn't running.");
       const cur = current(room);
-      const curOffline = Date.now() - cur.lastSeen > 20000;
+      const curOffline = Date.now() - lastSeenOf(cur, seen) > 20000;
       if (!isHost && !curOffline) throw new GameError("Only the host can skip a turn.");
       log(room, `${cur.name}'s turn was skipped`);
       nextTurn(room);
@@ -341,5 +373,4 @@ export function act(code: string, playerId: unknown, secret: unknown, action: Ac
   }
 
   touch(room);
-  return room;
 }
